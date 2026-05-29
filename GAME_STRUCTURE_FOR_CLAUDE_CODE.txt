@@ -1,0 +1,425 @@
+QR SUMO ARENA - PROJECT STRUCTURE HANDOFF
+=========================================
+
+Project location:
+c:\Users\HUAWEI\Desktop\Web_game
+
+Overview
+--------
+This is a small real-time multiplayer browser game built with Node.js, Express, Socket.IO, Matter.js, and plain HTML/CSS/JavaScript.
+
+The game has two browser pages:
+
+1. Host screen:
+   public/host.html
+   This is the main arena display. It renders the game, physics, players, QR code, player list, event feed, reset button, and winner banner.
+
+2. Controller screen:
+   public/controller.html
+   This is the mobile controller page. Players scan the QR code, enter a name, then use a joystick and dash button to control their player.
+
+The server:
+server.js
+Serves the static files, generates the QR code, and relays Socket.IO events between controllers and the host screen.
+
+
+How To Run
+----------
+Install dependencies:
+npm install
+
+Start dev server:
+npm run dev
+
+If PowerShell blocks npm.ps1, use:
+npm.cmd run dev
+
+Host page:
+http://localhost:3000
+
+Controller page:
+http://localhost:3000/play
+
+Current QR code URL:
+http://169.254.9.42:3000/play
+
+
+Dependencies
+------------
+From package.json:
+
+- express: serves the app and routes.
+- socket.io: real-time communication between host and controllers.
+- qrcode: generates QR image data for the host page.
+- nodemon: restarts the server during development.
+
+
+File Map
+--------
+package.json
+- Defines project metadata.
+- Scripts:
+  - "start": node server.js
+  - "dev": nodemon server.js
+- Lists runtime and dev dependencies.
+
+package-lock.json
+- Locked dependency versions.
+
+server.js
+- Creates Express app and HTTP server.
+- Attaches Socket.IO to the HTTP server.
+- Serves public/ as static files.
+- Routes:
+  - GET /       -> public/host.html
+  - GET /play   -> public/controller.html
+  - GET /qr     -> JSON containing QR image data and controller URL.
+- Tracks connected players in memory.
+- Relays movement and dash input from controllers to the host.
+- Relays elimination/reset messages back to controllers.
+
+public/host.html
+- Main host display.
+- Contains HTML layout, CSS styling, and all host-side game logic.
+- Loads:
+  - Socket.IO browser client from /socket.io/socket.io.js
+  - Matter.js from CDN
+- Registers as host through Socket.IO.
+- Owns the physics simulation and game state for visible bodies.
+- Draws the arena and players on a canvas.
+- Loads the QR code from /qr.
+
+public/controller.html
+- Mobile/player controller page.
+- Contains HTML layout, CSS styling, and all controller-side logic.
+- Loads Socket.IO browser client from /socket.io/socket.io.js.
+- Lets player join with a name.
+- Sends joystick movement input about 25 times per second.
+- Sends dash input when the dash button is pressed.
+- Handles eliminated and reset states.
+
+node_modules/
+- Installed dependencies. Do not edit manually.
+
+
+Server Architecture
+-------------------
+server.js creates the app:
+
+- express()
+- http.createServer(app)
+- new Server(httpServer, { cors, pingInterval, pingTimeout })
+
+Important server state:
+
+- players: Map keyed by socket id.
+  Value shape:
+  {
+    id,
+    name,
+    color,
+    colorIndex
+  }
+
+- hostSocketId:
+  The socket id of the browser currently acting as the host.
+
+- colorIndex:
+  Used to assign player colors from the COLORS array.
+
+
+Socket.IO Event Flow
+--------------------
+
+Host registration:
+1. host.html connects to Socket.IO.
+2. host.html emits:
+   register_host
+3. server stores that socket id as hostSocketId.
+4. server puts the host socket in room "host".
+5. server emits sync_players to that host with current players.
+
+Player join:
+1. controller.html emits:
+   player_join { name }
+2. server creates player data.
+3. server stores player in players map.
+4. server emits join_confirmed back to that controller.
+5. server emits player_joined to the host room.
+6. host.html spawns a Matter.js body for the player.
+
+Movement:
+1. controller.html sends joystick direction:
+   move { dx, dy }
+2. server relays to host:
+   player_move { id, dx, dy }
+3. host.html stores latest direction in moveVecs.
+4. Matter.js beforeUpdate applies a movement force every physics tick.
+
+Dash:
+1. controller.html emits:
+   dash { dx, dy }
+2. server relays to host:
+   player_dash { id, dx, dy }
+3. host.html applies an impulse force to the player body.
+4. host.html sets dashFlash values for the visual hit/dash effect.
+
+Elimination:
+1. host.html detects when a player's body leaves the arena.
+2. host.html calls eliminatePlayer.
+3. host.html emits:
+   eliminate_player { id }
+4. server verifies the sender is the host.
+5. server sends eliminated to the target controller.
+6. server removes the player from its players map.
+7. server emits player_left to the host.
+
+Reset:
+1. Host presses the reset button.
+2. host.html emits:
+   game_reset
+3. server verifies sender is host.
+4. server clears players and colorIndex.
+5. server emits game_reset to all clients.
+6. host.html clears bodies and UI.
+7. controller.html returns players to the join screen.
+
+Disconnect:
+- If host disconnects, server clears hostSocketId.
+- If a player disconnects, server removes the player and tells the host with player_left.
+
+
+Host Page Structure
+-------------------
+public/host.html is a single-file app with:
+
+1. CSS variables and layout
+   - Dark neon style.
+   - Left panel with QR code and stats.
+   - Center arena canvas.
+   - Right panel with player list and event feed.
+   - Winner banner overlay.
+
+2. DOM elements
+   - qr-img
+   - qr-url
+   - player-list
+   - feed
+   - stat counters
+   - canvas
+   - winner banner
+   - reset button
+
+3. Config constants
+   Current important values:
+   - ARENA_RADIUS: calculated from window size.
+   - PLAYER_RADIUS: 28
+   - MOVE_FORCE: 0.0025
+   - DASH_FORCE: 0.018
+   - FRICTION: 0.012
+   - MAX_SPEED: 5
+
+4. Matter.js setup
+   - Engine.create()
+   - world.gravity is disabled by setting x/y to 0.
+   - Physics bodies are circular players.
+   - Collisions between players are handled by Matter.js.
+
+5. Host socket logic
+   - Emits register_host.
+   - Receives sync_players, player_joined, player_left, player_move, player_dash, game_reset.
+
+6. Player management
+   - spawnPlayer creates a Matter.js circle body.
+   - removePlayer removes body and UI chip.
+   - playerMeta stores name/color info.
+   - bodies stores Matter.js bodies keyed by socket id.
+   - moveVecs stores current input direction keyed by socket id.
+
+7. Physics loop
+   Matter.Events.on(engine, 'beforeUpdate', ...)
+   For each body:
+   - Applies movement force from moveVecs.
+   - Caps velocity to MAX_SPEED.
+   - Checks if body is outside the arena radius.
+   - Calls eliminatePlayer when outside.
+
+8. Rendering loop
+   renderLoop uses requestAnimationFrame.
+   It calls:
+   - drawArena()
+   - drawPlayers()
+
+9. drawArena
+   Draws:
+   - arena floor gradient
+   - grid lines
+   - inner ring
+   - glowing arena border
+   - outer glow
+   - shadow overlay
+
+10. drawPlayers
+   Draws:
+   - player body circle
+   - player glow
+   - dash/hit flash rings
+   - speed trail
+   - player name label
+
+11. UI helpers
+   - addPlayerChip
+   - removePlayerChip
+   - markChipEliminated
+   - addFeed
+   - updateStats
+   - showWinner
+
+12. QR loader
+   loadQR fetches /qr and puts:
+   - qr data URL into qr-img.src
+   - plain URL into qr-url text
+
+
+Controller Page Structure
+-------------------------
+public/controller.html is also a single-file app with:
+
+1. CSS/UI
+   - Join screen
+   - Game screen
+   - Eliminated screen
+   - Joystick UI
+   - Dash button and cooldown text
+
+2. Controller state
+   - myData: player data after joining.
+   - isDashReady: whether dash can be used.
+   - DASH_COOLDOWN_MS: 3000
+   - SEND_RATE_MS: 40, about 25fps.
+   - joystick object stores active state and direction.
+
+3. Join flow
+   - User enters name.
+   - doJoin emits player_join.
+   - join_confirmed switches to game screen and starts input loop.
+
+4. Joystick
+   - touchstart/touchmove/touchend for mobile.
+   - mousedown/mousemove/mouseup for desktop testing.
+   - Direction is normalized against maxRadius.
+   - dx/dy are in approximately -1 to 1 range.
+
+5. Input loop
+   startInputLoop starts setInterval every 40ms.
+   If joystick is active, it emits:
+   move { dx, dy }
+
+6. Dash
+   Dash button emits:
+   dash { dx, dy }
+   If joystick is idle, dash defaults upward with dy = -1.
+   The dash button starts a 3-second cooldown.
+
+7. Elimination/reset
+   - eliminated stops input and shows eliminated screen.
+   - game_reset stops input, clears myData, resets dash, and shows join screen.
+
+
+Current Recent Changes
+----------------------
+The code has been modified from the original in these areas:
+
+1. Player speed was reduced in public/host.html:
+   - MOVE_FORCE = 0.0025
+   - DASH_FORCE = 0.018
+   - MAX_SPEED = 5
+
+2. QR code URL was hardcoded in server.js:
+   - http://169.254.9.42:3000/play
+
+3. Dash/hit visual effect was increased:
+   - body.dashFlash = 120
+   - body.dashFlashMax = 120
+   - shadowBlur during dash/hit is 60
+   - drawPlayers now renders an outer white ring and an inner player-color ring.
+   - Duration is around 2 seconds at 60fps.
+
+4. Arena was brightened:
+   - floor gradient colors are brighter.
+   - grid opacity increased.
+   - inner ring opacity increased.
+
+
+Important Tweak Points
+----------------------
+To change player speed:
+Edit public/host.html config constants:
+
+- MOVE_FORCE controls acceleration from joystick input.
+- DASH_FORCE controls dash impulse strength.
+- MAX_SPEED controls top speed.
+- FRICTION controls Matter.js body frictionAir.
+
+To change dash cooldown:
+Edit public/controller.html:
+
+- DASH_COOLDOWN_MS = 3000
+
+To change dash/hit visual duration:
+Edit public/host.html:
+
+- body.dashFlash = 120
+- body.dashFlashMax = 120
+
+At 60fps:
+- 60 frames is about 1 second.
+- 90 frames is about 1.5 seconds.
+- 120 frames is about 2 seconds.
+
+To change arena brightness:
+Edit drawArena() in public/host.html:
+
+- floor.addColorStop values
+- grid strokeStyle alpha
+- inner ring strokeStyle alpha
+- border glow alpha
+
+To change QR target:
+Edit server.js inside GET /qr:
+
+const url = 'http://169.254.9.42:3000/play';
+
+To make QR dynamic again, replace that with:
+
+const host = req.headers.host;
+const url = `http://${host}/play`;
+
+
+Design Notes / Possible Improvements
+------------------------------------
+1. host.html owns game physics.
+   This means the server is not authoritative for physics. The server only relays input and tracks player sessions.
+
+2. Refreshing the host page resets visible physics bodies.
+   The server still has a players map and can sync existing players to a new host using sync_players.
+
+3. Player movement input only sends while joystick is active.
+   When joystick ends, no explicit zero-move event is sent, but endJoystick sets local joystick state to zero. Because the input loop only emits while active, the host may keep the last movement vector unless the moveVecs entry is replaced or removed. If unwanted drifting happens, send move { dx: 0, dy: 0 } on joystick release or make the server/host handle a stop event.
+
+4. Dash cooldown is client-side only.
+   A modified client could spam dash events. If this matters, add server-side or host-side cooldown validation.
+
+5. The QR code is currently hardcoded to a link-local IP.
+   This works only if the phone can reach the machine at 169.254.9.42. For normal Wi-Fi LAN, it may be better to use the computer's LAN IP address.
+
+6. The project has no build step.
+   Everything is plain Node.js and browser HTML files.
+
+
+Suggested Claude Code Prompt
+----------------------------
+You can send Claude Code something like:
+
+"Read GAME_STRUCTURE_FOR_CLAUDE_CODE.txt first. This is a Node/Express + Socket.IO QR Sumo Arena game. The host page owns Matter.js physics and rendering in public/host.html; mobile controllers send joystick/dash input from public/controller.html; server.js relays Socket.IO events and generates QR code. Please make the requested changes while preserving the current single-file structure unless a refactor is clearly needed."
+

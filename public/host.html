@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Sumo Arena — HOST</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Rajdhani:wght@400;600;700&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --arena-glow: #ff6b00;
+    --ui-border: #2a2a3e;
+    --text: #e8e0d0;
+    --accent: #ff6b00;
+    --accent2: #ff2d78;
+    --panel: rgba(15,15,25,0.92);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ─── Left Panel ─────────────────────────────────── */
+  #left-panel {
+    width: 220px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--ui-border);
+    padding: 20px 14px;
+    gap: 16px;
+    background: var(--panel);
+  }
+
+  .logo {
+    text-align: center;
+    line-height: 1;
+  }
+  .logo span:nth-child(1) {
+    display: block;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 28px;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--accent);
+    letter-spacing: 2px;
+  }
+  .logo span:nth-child(2) {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: #666;
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  #qr-box {
+    background: #fff;
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+  }
+  #qr-box img { width: 100%; border-radius: 6px; }
+  #qr-url {
+    margin-top: 6px;
+    font-size: 10px;
+    color: #333;
+    word-break: break-all;
+  }
+
+  .section-title {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #444;
+    border-bottom: 1px solid var(--ui-border);
+    padding-bottom: 4px;
+  }
+
+  #player-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #player-list::-webkit-scrollbar { width: 4px; }
+  #player-list::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+  .player-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.3s;
+    animation: chipIn 0.3s ease;
+  }
+  .player-chip.eliminated {
+    opacity: 0.3;
+    text-decoration: line-through;
+  }
+  @keyframes chipIn {
+    from { transform: translateX(-20px); opacity: 0; }
+    to   { transform: translateX(0);    opacity: 1; }
+  }
+  .player-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 6px currentColor;
+  }
+
+  #btn-reset {
+    padding: 10px;
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    border-radius: 8px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  #btn-reset:hover {
+    background: var(--accent2);
+    color: #fff;
+  }
+
+  /* ─── Arena ──────────────────────────────────────── */
+  #arena-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #arena-wrap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 50%, rgba(255,107,0,0.06) 0%, transparent 70%),
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.02) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(255,255,255,0.02) 40px);
+    pointer-events: none;
+  }
+
+  #game-canvas {
+    border-radius: 50%;
+    position: relative;
+    z-index: 1;
+  }
+
+  #status-bar {
+    position: absolute;
+    top: 16px;
+    display: flex;
+    gap: 20px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #555;
+    z-index: 2;
+  }
+  #status-bar span { color: var(--text); }
+
+  #winner-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%) scale(0);
+    background: rgba(0,0,0,0.92);
+    border: 2px solid var(--accent);
+    border-radius: 20px;
+    padding: 30px 50px;
+    text-align: center;
+    z-index: 10;
+    transition: transform 0.4s cubic-bezier(.34,1.56,.64,1);
+  }
+  #winner-banner.show { transform: translate(-50%,-50%) scale(1); }
+  #winner-banner h2 {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 42px;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent);
+  }
+  #winner-banner p { font-size: 18px; color: #aaa; margin-top: 6px; }
+
+  /* ─── Right Panel ────────────────────────────────── */
+  #right-panel {
+    width: 180px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--ui-border);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: var(--panel);
+  }
+
+  .stat-box {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+  }
+  .stat-box .num {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 40px;
+    color: var(--accent);
+    line-height: 1;
+    text-shadow: 0 0 15px var(--accent);
+  }
+  .stat-box .label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #555;
+    margin-top: 4px;
+  }
+
+  #feed {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #feed::-webkit-scrollbar { width: 3px; }
+  #feed::-webkit-scrollbar-thumb { background: #222; }
+
+  .feed-item {
+    font-size: 11px;
+    padding: 5px 7px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.03);
+    border-left: 2px solid #333;
+    line-height: 1.4;
+    animation: feedIn 0.3s ease;
+    word-break: break-word;
+  }
+  .feed-item.out { border-left-color: var(--accent2); color: var(--accent2); }
+  .feed-item.join { border-left-color: #2ECC40; color: #2ECC40; }
+  @keyframes feedIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Left Panel -->
+<div id="left-panel">
+  <div class="logo">
+    <span>SUMO</span>
+    <span>QR Arena</span>
+  </div>
+
+  <div id="qr-box">
+    <img id="qr-img" src="" alt="QR Code" />
+    <div id="qr-url">Loading…</div>
+  </div>
+
+  <div class="section-title">Players</div>
+  <div id="player-list"></div>
+
+  <button id="btn-reset">↺ RESET</button>
+</div>
+
+<!-- Arena -->
+<div id="arena-wrap">
+  <div id="status-bar">
+    Alive: <span id="alive-count">0</span>
+    &nbsp;|&nbsp;
+    Round: <span id="round-num">1</span>
+  </div>
+  <canvas id="game-canvas"></canvas>
+  <div id="winner-banner">
+    <h2 id="winner-name">—</h2>
+    <p>WINS THE ROUND!</p>
+  </div>
+</div>
+
+<!-- Right Panel -->
+<div id="right-panel">
+  <div class="stat-box">
+    <div class="num" id="stat-players">0</div>
+    <div class="label">Players</div>
+  </div>
+  <div class="stat-box">
+    <div class="num" id="stat-rounds">1</div>
+    <div class="label">Round</div>
+  </div>
+
+  <div class="section-title">Feed</div>
+  <div id="feed"></div>
+</div>
+
+<!-- Matter.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<!-- Socket.io -->
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  QR SUMO ARENA — Host Script
+// ════════════════════════════════════════════════════════════════
+const { Engine, Render, Runner, Bodies, Body, World, Events, Vector } = Matter;
+
+// ─── Config ───────────────────────────────────────────────────
+const ARENA_RADIUS  = Math.min(window.innerWidth - 430, window.innerHeight - 80) / 2 * 0.92;
+const PLAYER_RADIUS = 28;
+const MOVE_FORCE    = 0.0014;
+const DASH_FORCE    = 0.011;
+const FRICTION      = 0.025;
+const MAX_SPEED     = 3;
+const CANVAS_SIZE   = ARENA_RADIUS * 2 + 10;
+const CX = CANVAS_SIZE / 2;
+const CY = CANVAS_SIZE / 2;
+
+// ─── Matter.js Setup ──────────────────────────────────────────
+const engine = Engine.create({ gravity: { x: 0, y: 0 } });
+const world  = engine.world;
+
+const canvas = document.getElementById('game-canvas');
+canvas.width  = CANVAS_SIZE;
+canvas.height = CANVAS_SIZE;
+const ctx = canvas.getContext('2d');
+
+const runner = Runner.create();
+Runner.run(runner, engine);
+
+// ─── State ────────────────────────────────────────────────────
+const bodies   = new Map();   // socketId → Matter body
+const playerMeta = new Map(); // socketId → { name, color }
+const moveVecs = new Map();   // socketId → { dx, dy }
+let round = 1;
+
+// Win / celebration state
+let gameOver   = false;
+let winnerBody = null;
+const stars    = [];          // active celebration particles
+
+// Tunables for dash knockback feel
+const DASH_HIT_RADIUS     = 150;     // px — opponents within this range in dash direction get knocked
+const DASH_HIT_MULTIPLIER = 2.5;     // multiplier on DASH_FORCE applied to the hit opponent
+
+// Star celebration palette (player COLORS + golds)
+const STAR_COLORS = [
+  '#FFD700', '#FFEC8B', '#FFC107', '#FFB300',
+  '#FF4136', '#2ECC40', '#0074D9', '#FF69B4', '#FF851B',
+  '#B10DC9', '#01FF70', '#7FDBFF', '#F012BE', '#FFDC00',
+];
+
+// ─── Socket ───────────────────────────────────────────────────
+const socket = io();
+socket.emit('register_host');
+
+socket.on('sync_players', (players) => {
+  players.forEach(p => spawnPlayer(p));
+});
+
+socket.on('player_joined', (p) => {
+  spawnPlayer(p);
+  addFeed(`${p.name} joined!`, 'join');
+  updateStats();
+});
+
+socket.on('player_left', ({ id }) => {
+  removePlayer(id);
+  updateStats();
+});
+
+socket.on('player_move', ({ id, dx, dy }) => {
+  moveVecs.set(id, { dx, dy });
+});
+
+socket.on('player_dash', ({ id, dx, dy }) => {
+  if (gameOver) return;
+  const body = bodies.get(id);
+  if (!body || body.isEliminated) return;
+
+  const mag = Math.sqrt(dx * dx + dy * dy) || 1;
+  const ux = dx / mag;
+  const uy = dy / mag;
+
+  // 1) Apply dash to dasher
+  Body.applyForce(body, body.position, {
+    x: ux * DASH_FORCE * body.mass,
+    y: uy * DASH_FORCE * body.mass,
+  });
+  body.dashFlash = 120;
+  body.dashFlashMax = 120;
+
+  // 2) Knockback on any opponent within DASH_HIT_RADIUS in the dash direction
+  bodies.forEach((other, otherId) => {
+    if (otherId === id || other.isEliminated) return;
+    const ox = other.position.x - body.position.x;
+    const oy = other.position.y - body.position.y;
+    const dist = Math.sqrt(ox * ox + oy * oy);
+    if (dist > DASH_HIT_RADIUS || dist < 0.0001) return;
+
+    // Only opponents roughly in the dash direction (front cone)
+    const dot = (ox / dist) * ux + (oy / dist) * uy;
+    if (dot <= 0.2) return;
+
+    const KNOCKBACK_SPEED = 14;
+    Body.setVelocity(other, {
+      x: (ox / dist) * KNOCKBACK_SPEED,
+      y: (oy / dist) * KNOCKBACK_SPEED,
+    });
+    other._knockbackFrames = 15;
+    // Visual flash on the hit opponent too
+    other.dashFlash = 120;
+    other.dashFlashMax = 120;
+  });
+});
+
+socket.on('game_reset', () => {
+  // Clear all bodies
+  [...bodies.keys()].forEach(id => removePlayer(id));
+  playerMeta.clear();
+  moveVecs.clear();
+  round = 1;
+  document.getElementById('round-num').textContent = round;
+  document.getElementById('stat-rounds').textContent = round;
+  document.getElementById('winner-banner').classList.remove('show');
+
+  // Reset celebration state
+  gameOver   = false;
+  winnerBody = null;
+  stars.length = 0;
+
+  updateStats();
+});
+
+// ─── Spawn / Remove ───────────────────────────────────────────
+function spawnPlayer({ id, name, color }) {
+  // Random position inside arena (75% of radius to avoid edge)
+  const angle = Math.random() * Math.PI * 2;
+  const dist  = Math.random() * ARENA_RADIUS * 0.6;
+  const x = CX + Math.cos(angle) * dist;
+  const y = CY + Math.sin(angle) * dist;
+
+  const body = Bodies.circle(x, y, PLAYER_RADIUS, {
+    restitution: 1.0,
+    friction: 0,
+    frictionAir: FRICTION,
+    density: 0.005,
+    label: 'player',
+  });
+  body.playerId    = id;
+  body.playerColor = color;
+  body.playerName  = name;
+  body.isEliminated = false;
+  body.dashFlash = 0;
+
+  World.add(world, body);
+  bodies.set(id, body);
+  playerMeta.set(id, { name, color });
+
+  // Update UI chip
+  addPlayerChip(id, name, color);
+}
+
+function removePlayer(id) {
+  const body = bodies.get(id);
+  if (body) World.remove(world, body);
+  bodies.delete(id);
+  moveVecs.delete(id);
+  removePlayerChip(id);
+}
+
+// ─── Collision Knockback (player vs player) ───────────────────
+// Newton's-third-law manual impulse, registered exactly ONCE at engine setup.
+const COLLISION_BOOST = 0.2; // 0.05 = moderate, 0.08 = strong, 0.12 = aggressive
+
+Matter.Events.on(engine, 'collisionStart', function(event) {
+  event.pairs.forEach(pair => {
+    const { bodyA, bodyB } = pair;
+
+    if (bodyA.label !== 'player' || bodyB.label !== 'player') return;
+
+    const dx   = bodyB.position.x - bodyA.position.x;
+    const dy   = bodyB.position.y - bodyA.position.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    const nx   = dx / dist;
+    const ny   = dy / dist;
+
+    const relVx    = bodyA.velocity.x - bodyB.velocity.x;
+    const relVy    = bodyA.velocity.y - bodyB.velocity.y;
+    const relSpeed = relVx * nx + relVy * ny;
+
+    if (relSpeed < 0) return;
+
+    const impulse = Math.max(relSpeed * COLLISION_BOOST, 6);
+
+    Matter.Body.setVelocity(bodyA, {
+      x: bodyA.velocity.x - nx * impulse * 2,
+      y: bodyA.velocity.y - ny * impulse * 2
+    });
+
+    Matter.Body.setVelocity(bodyB, {
+      x: bodyB.velocity.x + nx * impulse * 2,
+      y: bodyB.velocity.y + ny * impulse * 2
+    });
+    bodyA._knockbackFrames = 10;
+    bodyB._knockbackFrames = 10;
+    bodyA.dashFlash    = 30;
+    bodyA.dashFlashMax = 30;
+    bodyB.dashFlash    = 30;
+    bodyB.dashFlashMax = 30;
+  });
+});
+
+// ─── Physics Loop ─────────────────────────────────────────────
+Events.on(engine, 'beforeUpdate', () => {
+  bodies.forEach((body, id) => {
+    if (body.isEliminated) return;
+    if (gameOver) return;
+
+    // Apply movement force
+    const mv = moveVecs.get(id);
+    if (mv && (mv.dx !== 0 || mv.dy !== 0)) {
+      const mag = Math.sqrt(mv.dx * mv.dx + mv.dy * mv.dy) || 1;
+      Body.applyForce(body, body.position, {
+        x: (mv.dx / mag) * MOVE_FORCE * body.mass,
+        y: (mv.dy / mag) * MOVE_FORCE * body.mass,
+      });
+    }
+
+    // Speed cap
+    if (body._knockbackFrames > 0) {
+      body._knockbackFrames--;
+    } else {
+      const spd = Vector.magnitude(body.velocity);
+    if (spd > MAX_SPEED) {
+      Body.setVelocity(body, {
+        x: body.velocity.x / spd * MAX_SPEED,
+          y: body.velocity.y / spd * MAX_SPEED,
+        });
+      }
+    }
+
+    // Out of arena check
+    const dx = body.position.x - CX;
+    const dy = body.position.y - CY;
+    if (Math.sqrt(dx * dx + dy * dy) > ARENA_RADIUS + PLAYER_RADIUS * 0.5) {
+      eliminatePlayer(id, body);
+    }
+  });
+});
+
+function eliminatePlayer(id, body) {
+  if (body.isEliminated) return;
+  body.isEliminated = true;
+
+  const meta = playerMeta.get(id);
+  addFeed(`${meta?.name || 'Player'} fell out!`, 'out');
+  markChipEliminated(id);
+  socket.emit('eliminate_player', { id });
+
+  // Remove after short delay for visual effect
+  setTimeout(() => removePlayer(id), 1500);
+
+  updateStats();
+  checkWinCondition();
+}
+
+function checkWinCondition() {
+  if (gameOver) return;
+  const alive = [...bodies.values()].filter(b => !b.isEliminated);
+
+  if (alive.length === 1) {
+    const winner = alive[0];
+    gameOver   = true;
+    winnerBody = winner;
+
+    // Freeze the winner: zero velocity and remove input vector so no force is applied
+    Body.setVelocity(winner, { x: 0, y: 0 });
+    Body.setAngularVelocity(winner, 0);
+    moveVecs.delete(winner.playerId);
+
+    showWinner(winner.playerName);
+  } else if (alive.length === 0) {
+    gameOver   = true;
+    winnerBody = null;
+    showWinner('DRAW');
+  }
+}
+
+function showWinner(name) {
+  document.getElementById('winner-name').textContent = name;
+  document.getElementById('winner-banner').classList.add('show');
+  round++;
+  document.getElementById('round-num').textContent = round;
+  document.getElementById('stat-rounds').textContent = round;
+}
+
+// ─── Rendering ────────────────────────────────────────────────
+function drawArena() {
+  ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+  // Arena shadow
+  const shadow = ctx.createRadialGradient(CX, CY, ARENA_RADIUS * 0.5, CX, CY, ARENA_RADIUS * 1.1);
+  shadow.addColorStop(0, 'rgba(0,0,0,0)');
+  shadow.addColorStop(1, 'rgba(0,0,0,0.8)');
+
+  // Arena background
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, ARENA_RADIUS, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Floor gradient
+  const floor = ctx.createRadialGradient(CX, CY * 0.8, 0, CX, CY, ARENA_RADIUS);
+  floor.addColorStop(0, '#3a3a55');
+  floor.addColorStop(0.6, '#252538');
+  floor.addColorStop(1, '#16161f');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+  // Tatami grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < CANVAS_SIZE; i += 40) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, CANVAS_SIZE); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(CANVAS_SIZE, i); ctx.stroke();
+  }
+
+  // Inner ring markers
+  ctx.strokeStyle = 'rgba(255,107,0,0.18)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(CX, CY, ARENA_RADIUS * 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Arena border glow
+  const glow = ctx.createRadialGradient(CX, CY, ARENA_RADIUS - 4, CX, CY, ARENA_RADIUS + 8);
+  glow.addColorStop(0, 'rgba(255,107,0,0.9)');
+  glow.addColorStop(0.5, 'rgba(255,107,0,0.4)');
+  glow.addColorStop(1, 'rgba(255,107,0,0)');
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(CX, CY, ARENA_RADIUS, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Outer glow ring
+  ctx.strokeStyle = 'rgba(255,45,120,0.15)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(CX, CY, ARENA_RADIUS + 12, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Shadow overlay
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.arc(CX, CY, ARENA_RADIUS * 1.05, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPlayers() {
+  bodies.forEach((body) => {
+    const { x, y } = body.position;
+    const r = PLAYER_RADIUS;
+    const color = body.playerColor;
+    const alpha = body.isEliminated ? 0.3 : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Shadow
+    ctx.shadowColor = color;
+    ctx.shadowBlur = body.dashFlash > 0 ? 60 : 12;
+
+    // Body gradient
+    const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
+    grad.addColorStop(0, lightenColor(color, 50));
+    grad.addColorStop(1, darkenColor(color, 30));
+
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Dash flash — doubled intensity, lasts ~2s
+    if (body.dashFlash > 0) {
+      const dashMax = body.dashFlashMax || 120;
+      const t = body.dashFlash / dashMax;
+
+      // Outer pulse ring
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 6;
+      ctx.globalAlpha = alpha * t;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 12, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner color ring
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = alpha * t * 0.9;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      body.dashFlash--;
+    }
+
+    ctx.globalAlpha = alpha;
+    ctx.shadowBlur = 0;
+
+    // Speed trail
+    const spd = Vector.magnitude(body.velocity);
+    if (spd > 1.5) {
+      const vx = -body.velocity.x / spd;
+      const vy = -body.velocity.y / spd;
+      const trailGrad = ctx.createLinearGradient(x, y, x + vx * r * 2, y + vy * r * 2);
+      trailGrad.addColorStop(0, color + 'aa');
+      trailGrad.addColorStop(1, color + '00');
+      ctx.beginPath();
+      ctx.arc(x + vx * r * 0.5, y + vy * r * 0.5, r * 0.7, 0, Math.PI * 2);
+      ctx.fillStyle = trailGrad;
+      ctx.globalAlpha = 0.25 * alpha;
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = alpha;
+
+    // Name label
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold 11px Rajdhani, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(body.playerName.substring(0, 8), x, y);
+
+    ctx.restore();
+  });
+}
+
+// ─── Celebration: Flying Stars ────────────────────────────────
+function drawStar(ctx, cx, cy, size, rotation) {
+  const points  = 5;
+  const outerR  = size;
+  const innerR  = size * 0.45;
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const r     = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / points + rotation - Math.PI / 2;
+    const x     = cx + Math.cos(angle) * r;
+    const y     = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else         ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function spawnStarsForWinner() {
+  if (!winnerBody) return;
+  const batch = 3 + Math.floor(Math.random() * 3); // 3–5 per frame
+  const wx = winnerBody.position.x;
+  const wy = winnerBody.position.y;
+  for (let i = 0; i < batch; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 3.5;
+    stars.push({
+      x:        wx + (Math.random() - 0.5) * PLAYER_RADIUS * 1.2,
+      y:        wy + (Math.random() - 0.5) * PLAYER_RADIUS * 1.2,
+      vx:       Math.cos(angle) * speed,
+      vy:       Math.sin(angle) * speed - 1.0, // slight upward bias
+      size:     4 + Math.random() * 8,
+      color:    STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+      alpha:    1,
+      lifetime: 60 + Math.floor(Math.random() * 60),
+      age:      0,
+      rotation: Math.random() * Math.PI * 2,
+      spin:     (Math.random() - 0.5) * 0.2,
+    });
+  }
+}
+
+function updateAndDrawStars() {
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    s.age      += 1;
+    s.x        += s.vx;
+    s.y        += s.vy;
+    s.vy       += 0.04;          // gentle gravity so they arc
+    s.rotation += s.spin;
+    s.alpha     = Math.max(0, 1 - s.age / s.lifetime);
+
+    if (s.age >= s.lifetime) {
+      stars.splice(i, 1);
+      continue;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = s.alpha;
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur  = 16;
+    ctx.fillStyle   = s.color;
+    drawStar(ctx, s.x, s.y, s.size, s.rotation);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function renderLoop() {
+  drawArena();
+  drawPlayers();
+
+  // Spawn + draw celebration stars on top while a winner is crowned
+  if (gameOver && winnerBody) {
+    spawnStarsForWinner();
+  }
+  if (stars.length) updateAndDrawStars();
+
+  requestAnimationFrame(renderLoop);
+}
+renderLoop();
+
+// ─── UI Helpers ───────────────────────────────────────────────
+function addPlayerChip(id, name, color) {
+  removePlayerChip(id);
+  const el = document.createElement('div');
+  el.className = 'player-chip';
+  el.id = `chip-${id}`;
+  el.innerHTML = `<div class="player-dot" style="background:${color};color:${color}"></div><span>${name}</span>`;
+  document.getElementById('player-list').prepend(el);
+}
+
+function removePlayerChip(id) {
+  const el = document.getElementById(`chip-${id}`);
+  if (el) el.remove();
+}
+
+function markChipEliminated(id) {
+  const el = document.getElementById(`chip-${id}`);
+  if (el) el.classList.add('eliminated');
+}
+
+function addFeed(msg, type = '') {
+  const feed = document.getElementById('feed');
+  const el = document.createElement('div');
+  el.className = `feed-item ${type}`;
+  el.textContent = msg;
+  feed.prepend(el);
+  if (feed.children.length > 30) feed.lastChild.remove();
+}
+
+function updateStats() {
+  const alive = [...bodies.values()].filter(b => !b.isEliminated).length;
+  document.getElementById('alive-count').textContent = alive;
+  document.getElementById('stat-players').textContent = playerMeta.size;
+}
+
+// ─── Color Utils ──────────────────────────────────────────────
+function lightenColor(hex, pct) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgb(${Math.min(255,r+pct)},${Math.min(255,g+pct)},${Math.min(255,b+pct)})`;
+}
+function darkenColor(hex, pct) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgb(${Math.max(0,r-pct)},${Math.max(0,g-pct)},${Math.max(0,b-pct)})`;
+}
+
+// ─── QR Code ──────────────────────────────────────────────────
+async function loadQR() {
+  try {
+    const res = await fetch('/qr');
+    const { qr, url } = await res.json();
+    document.getElementById('qr-img').src = qr;
+    document.getElementById('qr-url').textContent = url;
+  } catch (e) {
+    document.getElementById('qr-url').textContent = 'QR unavailable';
+  }
+}
+loadQR();
+
+// ─── Reset Button ─────────────────────────────────────────────
+document.getElementById('btn-reset').addEventListener('click', () => {
+  document.getElementById('winner-banner').classList.remove('show');
+  socket.emit('game_reset');
+});
+</script>
+</body>
+</html>

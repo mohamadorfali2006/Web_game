@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>QR Sumo — Controller</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Rajdhani:wght@400;600;700&display=swap');
+
+  :root {
+    --bg: #07070f;
+    --accent: #ff6b00;
+    --accent2: #ff2d78;
+    --text: #e8e0d0;
+    --panel: rgba(15,15,25,0.95);
+    --player-color: #ff6b00;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── Screens ─────────────────────────────────── */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    gap: 20px;
+    transition: opacity 0.3s;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ── Join Screen ─────────────────────────────── */
+  #join-screen {
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 80%, rgba(255,107,0,0.12) 0%, transparent 70%),
+      var(--bg);
+  }
+
+  .big-logo {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 48px;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent), 0 0 60px rgba(255,107,0,0.3);
+    text-align: center;
+    line-height: 1;
+  }
+  .big-logo small {
+    display: block;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    letter-spacing: 6px;
+    color: #555;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+
+  #name-input {
+    width: 100%;
+    max-width: 300px;
+    padding: 16px 20px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,107,0,0.3);
+    border-radius: 12px;
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #name-input:focus { border-color: var(--accent); }
+  #name-input::placeholder { color: #444; }
+
+  #join-btn {
+    width: 100%;
+    max-width: 300px;
+    padding: 18px;
+    background: var(--accent);
+    border: none;
+    border-radius: 14px;
+    color: #fff;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 22px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+    box-shadow: 0 0 30px rgba(255,107,0,0.4);
+  }
+  #join-btn:active { transform: scale(0.96); box-shadow: none; }
+
+  /* ── Eliminated Screen ───────────────────────── */
+  #eliminated-screen {
+    background: radial-gradient(ellipse at center, rgba(255,45,120,0.15), var(--bg));
+  }
+  #eliminated-screen .big-logo { color: var(--accent2); text-shadow: 0 0 30px var(--accent2); }
+
+  #rejoin-btn {
+    padding: 16px 40px;
+    background: transparent;
+    border: 2px solid var(--accent2);
+    border-radius: 12px;
+    color: var(--accent2);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  #rejoin-btn:active { background: var(--accent2); color: #fff; }
+
+  /* ── Game Screen ─────────────────────────────── */
+  #game-screen {
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 20%, rgba(255,107,0,0.08) 0%, transparent 60%),
+      var(--bg);
+    padding: 0;
+    justify-content: space-between;
+  }
+
+  /* Header */
+  #game-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    background: rgba(0,0,0,0.4);
+  }
+  #player-badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #badge-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--player-color);
+    box-shadow: 0 0 10px var(--player-color);
+  }
+  #badge-name {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  #status-pill {
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: rgba(46,204,64,0.15);
+    border: 1px solid rgba(46,204,64,0.3);
+    color: #2ECC40;
+    text-transform: uppercase;
+  }
+
+  /* Joystick Zone */
+  #joystick-zone {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    touch-action: none;
+  }
+
+  #joystick-base {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%);
+    border: 2px solid rgba(255,255,255,0.1);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #joystick-base::before {
+    content: '';
+    position: absolute;
+    width: 2px; height: 100%;
+    background: rgba(255,255,255,0.06);
+    top: 0; left: 50%; transform: translateX(-50%);
+  }
+  #joystick-base::after {
+    content: '';
+    position: absolute;
+    height: 2px; width: 100%;
+    background: rgba(255,255,255,0.06);
+    top: 50%; left: 0; transform: translateY(-50%);
+  }
+
+  #joystick-thumb {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff3, var(--player-color));
+    box-shadow: 0 0 20px var(--player-color), 0 4px 12px rgba(0,0,0,0.4);
+    position: absolute;
+    transform: translate(-50%, -50%);
+    left: 50%; top: 50%;
+    transition: box-shadow 0.1s;
+    pointer-events: none;
+  }
+  #joystick-thumb.active {
+    box-shadow: 0 0 35px var(--player-color), 0 4px 12px rgba(0,0,0,0.4);
+  }
+
+  /* Hint text */
+  #joystick-hint {
+    position: absolute;
+    bottom: 16px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.15);
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  /* Footer with dash */
+  #game-footer {
+    width: 100%;
+    padding: 16px 20px 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #dash-btn {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.15), var(--accent2));
+    border: 3px solid var(--accent2);
+    color: #fff;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 14px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    box-shadow: 0 0 30px rgba(255,45,120,0.35);
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  #dash-btn:active:not(:disabled) { transform: scale(0.93); }
+  #dash-btn:disabled {
+    opacity: 0.45;
+    box-shadow: none;
+    background: rgba(255,255,255,0.04);
+    border-color: rgba(255,255,255,0.1);
+    cursor: not-allowed;
+  }
+  #dash-btn .dash-icon { font-size: 28px; line-height: 1; }
+  #dash-btn .dash-label { font-size: 11px; letter-spacing: 3px; }
+  #dash-cooldown-ring {
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+  }
+
+  /* Cooldown fill */
+  #cooldown-text {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent2);
+  }
+
+  /* Ripple */
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    animation: rippleOut 0.5s ease-out forwards;
+    pointer-events: none;
+  }
+  @keyframes rippleOut {
+    from { width: 0; height: 0; opacity: 1; top: 50%; left: 50%; }
+    to   { width: 200px; height: 200px; opacity: 0; top: -40px; left: -40px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Join Screen ─────────────────────────────── -->
+<div id="join-screen" class="screen">
+  <div class="big-logo">
+    SUMO
+    <small>QR ARENA</small>
+  </div>
+  <input id="name-input" type="text" placeholder="Enter your name" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" />
+  <button id="join-btn">JOIN ARENA</button>
+</div>
+
+<!-- ── Eliminated Screen ───────────────────────── -->
+<div id="eliminated-screen" class="screen hidden">
+  <div class="big-logo" style="color:var(--accent2);text-shadow:0 0 30px var(--accent2)">
+    OUT!
+    <small>YOU FELL OFF</small>
+  </div>
+  <p id="eliminated-msg" style="color:#888;font-size:15px;text-align:center;line-height:1.5;max-width:280px">
+    Wait for the round to end.<br/>You'll be able to rejoin when a new round starts.
+  </p>
+  <div id="waiting-spinner" style="margin-top:8px">
+    <div style="width:36px;height:36px;border:3px solid rgba(255,45,120,0.25);border-top-color:var(--accent2);border-radius:50%;animation:spin 1s linear infinite"></div>
+  </div>
+  <button id="rejoin-btn" class="hidden">↺ REJOIN</button>
+</div>
+<style>
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+<!-- ── Game Screen ─────────────────────────────── -->
+<div id="game-screen" class="screen hidden">
+  <div id="game-header">
+    <div id="player-badge">
+      <div id="badge-dot"></div>
+      <span id="badge-name">Player</span>
+    </div>
+    <div id="status-pill">ALIVE</div>
+  </div>
+
+  <div id="joystick-zone">
+    <div id="joystick-base">
+      <div id="joystick-thumb"></div>
+    </div>
+    <div id="joystick-hint">drag to move</div>
+  </div>
+
+  <div id="game-footer">
+    <button id="dash-btn">
+      <span class="dash-icon">⚡</span>
+      <span id="cooldown-text" class="dash-label">DASH</span>
+    </button>
+  </div>
+</div>
+
+<!-- Socket.io -->
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════════
+//  QR SUMO ARENA — Mobile Controller
+// ════════════════════════════════════════════════════════════════
+
+const socket = io();
+
+// ─── State ────────────────────────────────────────────────────
+let myData = null;
+let isDashReady = true;
+let dashCooldownTimer = null;
+const DASH_COOLDOWN_MS = 3000;
+const SEND_RATE_MS = 40; // ~25fps input sends
+
+// Joystick state
+const joystick = {
+  active: false,
+  baseX: 0, baseY: 0,
+  thumbX: 0, thumbY: 0,
+  dx: 0, dy: 0,
+  maxRadius: 60,
+};
+
+// ─── DOM Refs ─────────────────────────────────────────────────
+const screens = {
+  join:       document.getElementById('join-screen'),
+  eliminated: document.getElementById('eliminated-screen'),
+  game:       document.getElementById('game-screen'),
+};
+
+const joinBtn    = document.getElementById('join-btn');
+const rejoinBtn  = document.getElementById('rejoin-btn');
+const nameInput  = document.getElementById('name-input');
+const dashBtn    = document.getElementById('dash-btn');
+const thumb      = document.getElementById('joystick-thumb');
+const zone       = document.getElementById('joystick-zone');
+const badgeDot   = document.getElementById('badge-dot');
+const badgeName  = document.getElementById('badge-name');
+const coolText   = document.getElementById('cooldown-text');
+
+// ─── Show Screen ──────────────────────────────────────────────
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, el]) => {
+    el.classList.toggle('hidden', k !== name);
+  });
+}
+
+// ─── Join ─────────────────────────────────────────────────────
+function doJoin() {
+  const name = nameInput.value.trim() || `Player${Math.floor(Math.random()*999)}`;
+  socket.emit('player_join', { name });
+}
+joinBtn.addEventListener('click', doJoin);
+nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
+
+socket.on('join_confirmed', (data) => {
+  myData = data;
+  badgeName.textContent = data.name;
+  badgeDot.style.background = data.color;
+  badgeDot.style.boxShadow = `0 0 10px ${data.color}`;
+  document.documentElement.style.setProperty('--player-color', data.color);
+  showScreen('game');
+  startInputLoop();
+});
+
+socket.on('eliminated', () => {
+  stopInputLoop();
+  showScreen('eliminated');
+  // Hide rejoin until the next round; controller is locked out this round.
+  rejoinBtn.classList.add('hidden');
+  document.getElementById('eliminated-msg').innerHTML =
+    'Wait for the round to end.<br/>You\'ll be able to rejoin when a new round starts.';
+  document.getElementById('waiting-spinner').classList.remove('hidden');
+});
+
+socket.on('game_reset', () => {
+  stopInputLoop();
+  showScreen('join');
+  myData = null;
+  resetDash();
+  // New round → rejoin is allowed again
+  rejoinBtn.classList.remove('hidden');
+  document.getElementById('waiting-spinner').classList.add('hidden');
+});
+
+// Server refused a join attempt (e.g. eliminated this round)
+socket.on('join_blocked', ({ reason }) => {
+  showScreen('eliminated');
+  rejoinBtn.classList.add('hidden');
+  document.getElementById('waiting-spinner').classList.remove('hidden');
+  document.getElementById('eliminated-msg').textContent =
+    reason === 'eliminated'
+      ? 'You were eliminated. Wait for the next round.'
+      : 'Cannot join right now. Please wait.';
+});
+
+rejoinBtn.addEventListener('click', () => {
+  showScreen('join');
+  resetDash();
+});
+
+// ─── Joystick ─────────────────────────────────────────────────
+function getThumbOffset(clientX, clientY) {
+  const rect = zone.getBoundingClientRect();
+  const cx = rect.left + rect.width  / 2;
+  const cy = rect.top  + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist > joystick.maxRadius) {
+    dx = dx / dist * joystick.maxRadius;
+    dy = dy / dist * joystick.maxRadius;
+  }
+  return { dx, dy };
+}
+
+zone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  joystick.active = true;
+  thumb.classList.add('active');
+  const { dx, dy } = getThumbOffset(t.clientX, t.clientY);
+  joystick.dx = dx / joystick.maxRadius;
+  joystick.dy = dy / joystick.maxRadius;
+  thumb.style.left = `calc(50% + ${dx}px)`;
+  thumb.style.top  = `calc(50% + ${dy}px)`;
+}, { passive: false });
+
+zone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (!joystick.active) return;
+  const t = e.touches[0];
+  const { dx, dy } = getThumbOffset(t.clientX, t.clientY);
+  joystick.dx = dx / joystick.maxRadius;
+  joystick.dy = dy / joystick.maxRadius;
+  thumb.style.left = `calc(50% + ${dx}px)`;
+  thumb.style.top  = `calc(50% + ${dy}px)`;
+}, { passive: false });
+
+function endJoystick() {
+  joystick.active = false;
+  joystick.dx = 0;
+  joystick.dy = 0;
+  thumb.classList.remove('active');
+  thumb.style.left = '50%';
+  thumb.style.top  = '50%';
+}
+
+zone.addEventListener('touchend',    endJoystick, { passive: true });
+zone.addEventListener('touchcancel', endJoystick, { passive: true });
+
+// Also support mouse for desktop testing
+zone.addEventListener('mousedown', (e) => {
+  joystick.active = true;
+  const { dx, dy } = getThumbOffset(e.clientX, e.clientY);
+  joystick.dx = dx / joystick.maxRadius;
+  joystick.dy = dy / joystick.maxRadius;
+  thumb.style.left = `calc(50% + ${dx}px)`;
+  thumb.style.top  = `calc(50% + ${dy}px)`;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!joystick.active) return;
+  const { dx, dy } = getThumbOffset(e.clientX, e.clientY);
+  joystick.dx = dx / joystick.maxRadius;
+  joystick.dy = dy / joystick.maxRadius;
+  thumb.style.left = `calc(50% + ${dx}px)`;
+  thumb.style.top  = `calc(50% + ${dy}px)`;
+});
+window.addEventListener('mouseup', () => { if (joystick.active) endJoystick(); });
+
+// ─── Input Send Loop ──────────────────────────────────────────
+let inputLoop = null;
+function startInputLoop() {
+  if (inputLoop) return;
+  inputLoop = setInterval(() => {
+    if (!joystick.active) return;
+    socket.emit('move', { dx: joystick.dx, dy: joystick.dy });
+  }, SEND_RATE_MS);
+}
+function stopInputLoop() {
+  clearInterval(inputLoop);
+  inputLoop = null;
+}
+
+// ─── Power Dash ───────────────────────────────────────────────
+dashBtn.addEventListener('click', triggerDash);
+dashBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  triggerDash(e);
+}, { passive: false });
+
+function triggerDash(e) {
+  if (!isDashReady || !myData) return;
+  isDashReady = false;
+  dashBtn.disabled = true;
+
+  // Use current joystick direction, or forward if idle
+  const dx = joystick.dx || 0;
+  const dy = joystick.dy || (joystick.active ? 0 : -1);
+  socket.emit('dash', { dx, dy });
+
+  // Ripple effect
+  const ripple = document.createElement('div');
+  ripple.className = 'ripple';
+  dashBtn.appendChild(ripple);
+  setTimeout(() => ripple.remove(), 500);
+
+  // Countdown
+  let remaining = DASH_COOLDOWN_MS / 1000;
+  coolText.textContent = remaining.toFixed(0);
+
+  dashCooldownTimer = setInterval(() => {
+    remaining -= 0.1;
+    if (remaining <= 0) {
+      resetDash();
+    } else {
+      coolText.textContent = remaining.toFixed(1);
+    }
+  }, 100);
+}
+
+function resetDash() {
+  isDashReady = true;
+  dashBtn.disabled = false;
+  coolText.textContent = 'DASH';
+  clearInterval(dashCooldownTimer);
+}
+
+// ─── Prevent scroll ───────────────────────────────────────────
+document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
